@@ -126,9 +126,16 @@ $PY host/verify.py --lua output/my_special_ac/origin.lua --session captures/my_s
 
 ---
 
-## 5. 配套桌面客户端
+## 5. 配套桌面客户端（LinknLink PicoClaw Studio）
 
-配合本工具链使用的 Windows 桌面端配置/调试应用，可在 GitHub [Releases](https://github.com/StarStarDust/emotion-ultra-ir-lua/releases) 页面下载安装包（`LinknLink_PicoClaw_Studio_Win64_Setup_v1.0.0.exe`）。
+如果不想只用命令行操作，可以直接使用配套的 Windows 图形化客户端 **`LinknLink_PicoClaw_Studio_Win64_Setup_v1.0.0.exe`**，可在 GitHub [Releases](https://github.com/StarStarDust/emotion-ultra-ir-lua/releases) 页面下载安装。
+
+### 主要功能与使用流程
+
+1. **连接设备（Step 1）**：支持发现并连接处于 SoftAP（`ac-ir-studio-XXXX`）或局域网（`ac-ir-studio.local` / 设备 IP）的 `eMotion Ultra (ESP32-S3)` 设备。
+2. **引导式采码与少键推导（Step 2）**：提供按键采样向导，支持离线码库相似度匹配（候选码试发验证）、少键快速推导以及精简正交采码流程，并自动过滤异常采样帧。
+3. **协议分析与 Lua 生成（Step 3）**：自动生成并预览 `origin.lua`、`decode.lua` 与分析报告，内置本地 Lua 引擎回归校验，支持一键导出 `origin.lua` 和 `decode.lua` 到本地目录。
+4. **真机下发与闭环测试（Step 4）**：支持将生成的 `origin.lua` / `decode.lua` 一键下发到设备内存，进行远程发码测试与实时红外接收解码监控。
 
 ---
 
