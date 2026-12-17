@@ -1,0 +1,11 @@
+# Name,   Type, SubType, Offset,  Size, Flags
+# 16 MB Flash partition table for emotion_ultra_esphome (dual OTA, no offline IR databases)
+nvs,            data,      nvs,       0x10000,     0x10000,
+otadata,        data,      ota,              ,     0x2000,
+phy_init,       data,      phy,              ,     0x1000,
+# u_kv_sys stores LinknLink factory device identity (license, MAC, etc.).
+# Do NOT erase this partition if you may restore LinknLink stock firmware and connect to LinknLink cloud.
+u_kv_sys,       data,      nvs,              ,     0xD000,
+ota_0,          app,       ota_0,     0x30000,     0x400000,
+ota_1,          app,       ota_1,            ,     0x400000,
+u_kv,           data,      nvs,              ,     0x100000,

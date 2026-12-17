@@ -1,0 +1,25 @@
+# Proprietary docs, IR script libraries & reference dumps (do not publish)
+doc/
+
+# Local IR captures and generated scripts (including 合山 / 朗得_小雪人)
+captures/
+output/
+
+# ESP-IDF build artifacts & machine-local config
+firmware/build/
+firmware/sdkconfig
+firmware/sdkconfig.old
+firmware/managed_components/
+firmware/.vscode/
+
+# Host tooling & editor artifacts
+host/__pycache__/
+host/lua_runner/lua_eval
+host/lua_runner/obj/
+*.pyc
+*.pyo
+*.o
+*.exe
+*.dll
+.vscode/
+.DS_Store

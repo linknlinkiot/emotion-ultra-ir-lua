@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>eMotion Ultra IR Lua</title>
+<style>
+  :root{--bg:#0f172a;--card:#1e293b;--line:#334155;--text:#e2e8f0;--muted:#94a3b8;--pri:#2563eb;--ok:#059669;--warn:#dc2626}
+  *{box-sizing:border-box}
+  body{font-family:system-ui,-apple-system,sans-serif;max-width:1040px;margin:18px auto;padding:0 14px;background:var(--bg);color:var(--text)}
+  h1{font-size:20px;margin:0 0 12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  input,select,button{padding:7px 11px;border-radius:6px;border:1px solid #475569;background:var(--bg);color:#f8fafc;font-size:13px}
+  button{background:var(--pri);border-color:var(--pri);cursor:pointer;font-weight:500}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.sec{background:#334155;border-color:#475569}
+  button.ok{background:var(--ok);border-color:var(--ok)}
+  button.warn{background:var(--warn);border-color:var(--warn)}
+  .badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;background:#334155}
+  .badge.on{background:#065f46;color:#a7f3d0}
+  .badge.wait{background:#92400e;color:#fde68a}
+  .muted{color:var(--muted);font-size:12px}
+  .tabs{display:flex;gap:8px;margin-bottom:12px}
+  .tab{background:#1e293b;border:1px solid var(--line);color:var(--muted)}
+  .tab.active{background:var(--pri);border-color:var(--pri);color:#fff}
+  .wizard-grid{display:grid;grid-template-columns:320px 1fr;gap:14px}
+  @media(max-width:800px){.wizard-grid{grid-template-columns:1fr}}
+  .step-list{max-height:430px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:#0b1222}
+  .step-item{padding:8px 10px;border-bottom:1px solid #1e293b;cursor:pointer;font-size:12px;display:flex;justify-content:space-between;gap:6px;align-items:center}
+  .step-item:hover{background:#172554}
+  .step-item.active{background:#1d4ed8;color:#fff}
+  .step-item.done{color:#6ee7b7}
+  .step-item.skip{color:#64748b;text-decoration:line-through}
+  .prompt-box{background:#0b1222;border:1px solid #3b82f6;border-radius:8px;padding:12px;margin-bottom:10px}
+  .prompt-title{font-size:16px;font-weight:600;margin-bottom:4px}
+  pre{background:#020617;padding:10px;border-radius:6px;overflow:auto;font-size:12px;max-height:170px;margin:8px 0}
+  .item{border-top:1px solid var(--line);padding:10px 0}
+  .progress{height:6px;background:#0b1222;border-radius:999px;overflow:hidden;margin:8px 0}
+  .progress>div{height:100%;background:var(--ok);transition:width .2s}
+</style>
+</head>
+<body>
+<h1>
+  eMotion Ultra IR Lua
+  <span id="rxBadge" class="badge">INIT</span>
+  <span id="infoText" class="muted">正在连接设备...</span>
+</h1>
+
+<div class="card">
+  <div class="row" style="justify-content:space-between">
+    <div class="row">
+      <button class="ok" onclick="setCapture(true)">开启红外接收</button>
+      <button class="warn" onclick="setCapture(false)">停止接收</button>
+      <button class="sec" onclick="clearCaps()">清空设备缓存</button>
+      <label class="muted">帧结束间隔(µs):</label>
+      <input id="endGap" type="number" value="200000" style="width:92px">
+      <button class="sec" onclick="saveGap()">应用</button>
+    </div>
+    <button class="sec" onclick="toggleWifiBox()">Wi-Fi 设置</button>
+  </div>
+  <div id="wifiBox" class="row" style="margin-top:10px;display:none;padding-top:10px;border-top:1px solid var(--line)">
+    <input id="ssid" placeholder="Wi-Fi SSID" style="width:180px">
+    <input id="pass" type="password" placeholder="密码" style="width:160px">
+    <button class="sec" onclick="saveWifi()">保存并连接 Wi-Fi</button>
+    <span class="muted" id="wifiDetail"></span>
+  </div>
+</div>
+
+<div class="tabs">
+  <button id="tabWizard" class="tab active" onclick="switchTab('wizard')">1. 引导式空调采码</button>
+  <button id="tabMonitor" class="tab" onclick="switchTab('monitor')">2. 自由监听与历史码流 (<span id="capCount">0</span>)</button>
+</div>
+
+<div id="panelWizard" class="card">
+  <div class="row" style="margin-bottom:10px">
+    <label class="muted">遥控器名称:</label>
+    <input id="remoteName" value="ac_special_1" style="width:140px" onchange="saveState()">
+    <label class="muted">最低温:</label>
+    <input id="tempMin" type="number" value="16" style="width:65px">
+    <label class="muted">最高温:</label>
+    <input id="tempMax" type="number" value="30" style="width:65px">
+    <button class="sec" onclick="rebuildPlan()">生成/重置计划</button>
+    <span style="flex:1"></span>
+    <button class="ok" onclick="exportSession()">导出 session.json (<span id="doneCount">0</span>)</button>
+  </div>
+
+  <div class="progress"><div id="progBar" style="width:0%"></div></div>
+
+  <div class="wizard-grid">
+    <div>
+      <div class="step-list" id="stepList"></div>
+      <div class="row" style="margin-top:8px">
+        <input id="customLabel" placeholder="补充按键名(如 light/turbo)" style="flex:1;min-width:120px">
+        <button class="sec" onclick="addCustomStep()">+ 添加</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="prompt-box">
+        <div class="row" style="justify-content:space-between;margin-bottom:6px">
+          <span class="muted" id="stepTag">步骤 1</span>
+          <span id="listenBadge" class="badge wait">等待遥控器按键...</span>
+        </div>
+        <div class="prompt-title" id="stepPrompt">-</div>
+        <div class="muted" id="stepMeta">-</div>
+      </div>
+
+      <div id="pendingBox" style="display:none;background:#064e3b33;border:1px solid #059669;border-radius:8px;padding:10px;margin-bottom:10px">
+        <div class="row" style="justify-content:space-between">
+          <strong id="pendingSummary">已收到红外帧</strong>
+          <button class="sec" onclick="txPending()">发射验证此帧</button>
+        </div>
+        <pre id="pendingDurations"></pre>
+      </div>
+
+      <div class="row">
+        <button id="btnConfirm" class="ok" onclick="confirmStep()" disabled>确认录入并下一步</button>
+        <button class="sec" onclick="retryStep()">重采当前步</button>
+        <button class="sec" onclick="skipStep()">跳过此步</button>
+      </div>
+      <p class="muted" style="margin-top:10px">
+        使用说明：保持上方“开启红外接收”，把遥控器调到提示的目标状态后对准设备按键；收到信号后核对脉冲信息，点“确认录入并下一步”。全部完成后点右上角“导出 session.json”，即可交给 <code>host/analyze.py</code> 和 <code>host/generate_lua.py</code> 生成 Lua 脚本。
+      </p>
+    </div>
+  </div>
+</div>
+
+<div id="panelMonitor" class="card" style="display:none">
+  <div class="row" style="justify-content:space-between;margin-bottom:8px">
+    <strong>实时捕获原始码流</strong>
+    <span class="muted">每 500ms 自动刷新</span>
+  </div>
+  <div id="capList" class="muted">暂无数据，开启红外接收后请按遥控器。</div>
+</div>
+
+<script>
+const STORAGE_KEY = 'ac_ir_studio_wizard_v1';
+let lastSeq = 0;
+let initializedSeq = false;
+let frames = [];
+let wizard = {
+  name: 'ac_special_1',
+  temp_min: 16,
+  temp_max: 30,
+  steps: [],
+  curIdx: 0,
+  armedSeq: 0,
+  pendingFrame: null
+};
+
+function buildDefaultPlan(tmin, tmax) {
+  const mid = Math.floor((tmin + tmax) / 2);
+  const steps = [
+    {label:'baseline_cool_1', prompt:`开机 -> 制冷 ${mid}°C 自动风 固定风向`, state:1, mode:1, speed:0, direct:0, temperature:mid, key:0},
+    {label:'baseline_cool_repeat', prompt:`再次按一次相同状态（检查是否有滚动位/双帧切换）: 制冷 ${mid}°C`, state:1, mode:1, speed:0, direct:0, temperature:mid, key:0},
+    {label:'power_off', prompt:'按电源键 -> 关机 (close)', state:0, mode:1, speed:0, direct:0, temperature:mid, key:0},
+    {label:'power_on_restore', prompt:`再次开机 -> 回到制冷 ${mid}°C 自动风 固定风向`, state:1, mode:1, speed:0, direct:0, temperature:mid, key:0},
+  ];
+  const temps = Array.from(new Set([tmin, tmin+1, tmin+2, mid-1, mid+1, tmax-1, tmax]))
+    .filter(t => t >= tmin && t <= tmax && t !== mid)
+    .sort((a,b) => a - b);
+  for (const t of temps) {
+    steps.push({
+      label:`temp_${t}`,
+      prompt:`制冷模式 调温至 ${t}°C (自动风, 固定风向)`,
+      state:1, mode:1, speed:0, direct:0, temperature:t, key: t > mid ? 2 : 3
+    });
+  }
+  const modes = [[0,'auto 自动'],[2,'humidity 除湿'],[3,'wind 送风'],[4,'heat 制热']];
+  for (const [m, name] of modes) {
+    steps.push({label:`mode_${name.split(' ')[0]}`, prompt:`切换模式 -> ${name} (目标温度设为 ${mid}°C)`, state:1, mode:m, speed:0, direct:0, temperature:mid, key:1});
+  }
+  const speeds = [[1,'low 低风'],[2,'middle 中风'],[3,'high 高风']];
+  for (const [sp, name] of speeds) {
+    steps.push({label:`speed_${name.split(' ')[0]}`, prompt:`切回制冷 ${mid}°C, 切换风速 -> ${name}`, state:1, mode:1, speed:sp, direct:0, temperature:mid, key:4});
+  }
+  steps.push({label:'direct_auto', prompt:`制冷 ${mid}°C 自动风, 切换风向 -> 自动扫风 (auto)`, state:1, mode:1, speed:0, direct:1, temperature:mid, key:5});
+  return steps.map(s => ({...s, status:'pending', frame:null}));
+}
+
+function saveState() {
+  wizard.name = document.getElementById('remoteName').value.trim() || 'ac_special_1';
+  wizard.temp_min = parseInt(document.getElementById('tempMin').value, 10) || 16;
+  wizard.temp_max = parseInt(document.getElementById('tempMax').value, 10) || 30;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      name: wizard.name,
+      temp_min: wizard.temp_min,
+      temp_max: wizard.temp_max,
+      curIdx: wizard.curIdx,
+      steps: wizard.steps
+    }));
+  } catch (e) {}
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const d = JSON.parse(raw);
+      if (d && Array.isArray(d.steps) && d.steps.length > 0) {
+        wizard.name = d.name || 'ac_special_1';
+        wizard.temp_min = d.temp_min || 16;
+        wizard.temp_max = d.temp_max || 30;
+        wizard.curIdx = Math.min(d.curIdx || 0, d.steps.length - 1);
+        wizard.steps = d.steps;
+        document.getElementById('remoteName').value = wizard.name;
+        document.getElementById('tempMin').value = wizard.temp_min;
+        document.getElementById('tempMax').value = wizard.temp_max;
+        return;
+      }
+    }
+  } catch (e) {}
+  wizard.steps = buildDefaultPlan(16, 30);
+}
+
+function rebuildPlan() {
+  if (wizard.steps.some(s => s.status === 'done') && !confirm('确定清空当前已录入的步骤并重新生成计划？')) {
+    return;
+  }
+  const tmin = parseInt(document.getElementById('tempMin').value, 10) || 16;
+  const tmax = parseInt(document.getElementById('tempMax').value, 10) || 30;
+  wizard.steps = buildDefaultPlan(tmin, tmax);
+  wizard.curIdx = 0;
+  wizard.pendingFrame = null;
+  wizard.armedSeq = lastSeq;
+  saveState();
+  renderWizard();
+}
+
+function addCustomStep() {
+  const lbl = document.getElementById('customLabel').value.trim();
+  if (!lbl) return;
+  wizard.steps.push({
+    label: lbl,
+    prompt: `特殊按键采样: ${lbl}`,
+    state: null, mode: null, speed: null, direct: null, temperature: null, key: null,
+    status: 'pending', frame: null
+  });
+  document.getElementById('customLabel').value = '';
+  wizard.curIdx = wizard.steps.length - 1;
+  wizard.pendingFrame = null;
+  wizard.armedSeq = lastSeq;
+  saveState();
+  renderWizard();
+}
+
+function selectStep(idx) {
+  wizard.curIdx = idx;
+  wizard.pendingFrame = wizard.steps[idx].frame;
+  wizard.armedSeq = lastSeq;
+  saveState();
+  renderWizard();
+}
+
+function confirmStep() {
+  const s = wizard.steps[wizard.curIdx];
+  if (!wizard.pendingFrame) return;
+  s.frame = wizard.pendingFrame;
+  s.status = 'done';
+  const nextPending = wizard.steps.findIndex((st, i) => i > wizard.curIdx && st.status === 'pending');
+  if (nextPending >= 0) wizard.curIdx = nextPending;
+  else if (wizard.curIdx + 1 < wizard.steps.length) wizard.curIdx++;
+  wizard.pendingFrame = wizard.steps[wizard.curIdx].frame;
+  wizard.armedSeq = lastSeq;
+  saveState();
+  renderWizard();
+}
+
+function retryStep() {
+  wizard.pendingFrame = null;
+  wizard.armedSeq = lastSeq;
+  wizard.steps[wizard.curIdx].status = 'pending';
+  wizard.steps[wizard.curIdx].frame = null;
+  saveState();
+  renderWizard();
+}
+
+function skipStep() {
+  wizard.steps[wizard.curIdx].status = 'skip';
+  wizard.steps[wizard.curIdx].frame = null;
+  if (wizard.curIdx + 1 < wizard.steps.length) wizard.curIdx++;
+  wizard.pendingFrame = wizard.steps[wizard.curIdx].frame;
+  wizard.armedSeq = lastSeq;
+  saveState();
+  renderWizard();
+}
+
+function renderWizard() {
+  const doneCnt = wizard.steps.filter(s => s.status === 'done').length;
+  document.getElementById('doneCount').textContent = doneCnt;
+  document.getElementById('progBar').style.width =
+    wizard.steps.length ? `${Math.round(doneCnt * 100 / wizard.steps.length)}%` : '0%';
+
+  document.getElementById('stepList').innerHTML = wizard.steps.map((s, i) => {
+    const cls = ['step-item', i === wizard.curIdx ? 'active' : '', s.status === 'done' ? 'done' : '', s.status === 'skip' ? 'skip' : ''].join(' ');
+    const mark = s.status === 'done' ? `✓ ${s.frame ? s.frame.count : ''}` : (s.status === 'skip' ? '跳过' : '待采');
+    return `<div class="${cls}" onclick="selectStep(${i})"><span>${i+1}. ${s.label}</span><span>${mark}</span></div>`;
+  }).join('');
+
+  const cur = wizard.steps[wizard.curIdx];
+  document.getElementById('stepTag').textContent = `步骤 ${wizard.curIdx + 1} / ${wizard.steps.length} (${cur.label})`;
+  document.getElementById('stepPrompt').textContent = cur.prompt;
+  document.getElementById('stepMeta').textContent = cur.state === null
+    ? '自定义按键样本'
+    : `参数: state=${cur.state}, mode=${cur.mode}, speed=${cur.speed}, direct=${cur.direct}, temp=${cur.temperature}°C, key=${cur.key}`;
+
+  const p = wizard.pendingFrame;
+  const badge = document.getElementById('listenBadge');
+  const pbox = document.getElementById('pendingBox');
+  document.getElementById('btnConfirm').disabled = !p;
+  if (p) {
+    badge.textContent = `已捕获 #${p.seq}`;
+    badge.className = 'badge on';
+    pbox.style.display = 'block';
+    const gaps = p.durations.filter((v, idx) => idx % 2 === 1 && v >= 4000);
+    document.getElementById('pendingSummary').textContent =
+      `#${p.seq} | 载波 ${p.freq_hz} Hz | 脉冲数 ${p.count} | 长间隔 ${JSON.stringify(gaps)}`;
+    document.getElementById('pendingDurations').textContent = JSON.stringify(p.durations);
+  } else {
+    badge.textContent = '等待遥控器按键...';
+    badge.className = 'badge wait';
+    pbox.style.display = 'none';
+  }
+}
+
+async function txPending() {
+  if (!wizard.pendingFrame) return;
+  const f = wizard.pendingFrame;
+  const res = await api('/api/tx', 'POST', { freq_hz: f.freq_hz, durations: f.durations });
+  if (!res.ok) alert('发射失败: ' + res.error);
+}
+
+function exportSession() {
+  saveState();
+  const samples = wizard.steps
+    .filter(s => s.status === 'done' && s.frame)
+    .map(s => ({
+      label: s.label,
+      state: s.state,
+      mode: s.mode,
+      speed: s.speed,
+      direct: s.direct,
+      temperature: s.temperature,
+      key: s.key,
+      frame: s.frame
+    }));
+  if (samples.length === 0) {
+    alert('还没有已录入的样本！');
+    return;
+  }
+  const payload = {
+    name: wizard.name,
+    captured_at: new Date().toISOString().slice(0, 19),
+    temp_min: wizard.temp_min,
+    temp_max: wizard.temp_max,
+    end_gap_us: parseInt(document.getElementById('endGap').value, 10) || 200000,
+    samples
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${wizard.name}_session.json`;
+  a.click();
+}
+
+function switchTab(t) {
+  document.getElementById('panelWizard').style.display = t === 'wizard' ? 'block' : 'none';
+  document.getElementById('panelMonitor').style.display = t === 'monitor' ? 'block' : 'none';
+  document.getElementById('tabWizard').className = 'tab' + (t === 'wizard' ? ' active' : '');
+  document.getElementById('tabMonitor').className = 'tab' + (t === 'monitor' ? ' active' : '');
+}
+
+function toggleWifiBox() {
+  const el = document.getElementById('wifiBox');
+  el.style.display = el.style.display === 'none' ? 'flex' : 'none';
+}
+
+async function api(path, method='GET', body=null) {
+  const opt = { method, headers: {'Content-Type':'application/json'} };
+  if (body !== null) opt.body = JSON.stringify(body);
+  const r = await fetch(path, opt);
+  return r.json();
+}
+
+async function refreshInfo() {
+  try {
+    const d = await api('/api/info');
+    if (!d.ok) return;
+    if (!initializedSeq) {
+      lastSeq = d.ir.latest_seq || 0;
+      wizard.armedSeq = lastSeq;
+      initializedSeq = true;
+    }
+    const b = document.getElementById('rxBadge');
+    b.textContent = d.ir.receive_enabled ? '学码中' : '待机';
+    b.className = 'badge' + (d.ir.receive_enabled ? ' on' : '');
+    if (document.activeElement.id !== 'endGap') {
+      document.getElementById('endGap').value = d.ir.end_gap_us;
+    }
+    const w = d.wifi;
+    const sta = w.sta_connected ? `${w.ssid} (${w.sta_ip})` : (w.sta_configured ? `${w.ssid} (连接中)` : '未配置');
+    document.getElementById('infoText').textContent = `Wi-Fi: ${sta} | http://${w.hostname}.local`;
+    document.getElementById('wifiDetail').textContent = `AP: ${w.ap_ssid} (${w.ap_ip})`;
+  } catch (e) {}
+}
+
+async function pollCaptures() {
+  try {
+    const d = await api('/api/captures?since=' + lastSeq);
+    if (!d.ok || !d.captures || d.captures.length === 0) return;
+    for (const f of d.captures) {
+      frames.unshift(f);
+      if (f.seq > lastSeq) lastSeq = f.seq;
+      if (f.seq > wizard.armedSeq) {
+        wizard.pendingFrame = f;
+      }
+    }
+    if (frames.length > 30) frames.length = 30;
+    renderFrames();
+    renderWizard();
+  } catch (e) {}
+}
+
+function renderFrames() {
+  document.getElementById('capCount').textContent = frames.length;
+  const el = document.getElementById('capList');
+  if (frames.length === 0) {
+    el.innerHTML = '<div class="muted">暂无数据，开启红外接收后请按遥控器。</div>';
+    return;
+  }
+  el.innerHTML = frames.map((f, idx) => `
+    <div class="item">
+      <div class="row" style="justify-content:space-between">
+        <div><strong>#${f.seq}</strong> | 载波: ${f.freq_hz} Hz | 脉冲数: ${f.count}</div>
+        <div class="row">
+          <button class="ok" onclick="txFrame(${idx})">硬件发射测试</button>
+          <button class="sec" onclick="copyFrame(${idx})">复制 JSON</button>
+        </div>
+      </div>
+      <pre>${JSON.stringify(f.durations)}</pre>
+    </div>
+  `).join('');
+}
+
+async function setCapture(enable) {
+  await api(enable ? '/api/capture/start' : '/api/capture/stop', 'POST', {});
+  refreshInfo();
+}
+
+async function saveGap() {
+  const end_gap_us = parseInt(document.getElementById('endGap').value, 10) || 200000;
+  await api('/api/config', 'POST', { end_gap_us });
+  refreshInfo();
+}
+
+async function clearCaps() {
+  await api('/api/capture/clear', 'POST', {});
+  frames = [];
+  renderFrames();
+}
+
+async function txFrame(idx) {
+  const f = frames[idx];
+  const res = await api('/api/tx', 'POST', { freq_hz: f.freq_hz, durations: f.durations });
+  alert(res.ok ? `已发射 ${res.count} 个脉冲 @ ${res.freq_hz} Hz` : ('发射失败: ' + res.error));
+}
+
+function copyFrame(idx) {
+  navigator.clipboard.writeText(JSON.stringify(frames[idx]));
+}
+
+async function saveWifi() {
+  const ssid = document.getElementById('ssid').value.trim();
+  const password = document.getElementById('pass').value;
+  if (!ssid) return alert('请输入 SSID');
+  const res = await api('/api/wifi', 'POST', { ssid, password });
+  alert(res.ok ? '已保存并尝试连接 Wi-Fi' : ('失败: ' + res.error));
+  refreshInfo();
+}
+
+loadState();
+renderWizard();
+refreshInfo().then(pollCaptures);
+setInterval(pollCaptures, 500);
+setInterval(refreshInfo, 4000);
+</script>
+</body>
+</html>
