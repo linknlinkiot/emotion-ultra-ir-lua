@@ -40,7 +40,7 @@ On Windows, enable Git long paths before recursively cloning the repository:
 
 ```bash
 git config --global core.longpaths true
-git clone --recurse-submodules https://github.com/StarStarDust/emotion-ultra-ir-lua.git
+git clone --recurse-submodules https://github.com/linknlinkiot/emotion-ultra-ir-lua.git
 cd emotion-ultra-ir-lua/firmware
 ```
 
@@ -128,7 +128,7 @@ $PY host/verify.py --lua output/my_special_ac/origin.lua --session captures/my_s
 
 ## 5. Desktop Companion App (LinknLink PicoClaw Studio)
 
-For a GUI workflow without using the CLI, download and install **`LinknLink_PicoClaw_Studio_Win64_Setup_v1.0.0.exe`** (Windows x64) from the GitHub [Releases](https://github.com/StarStarDust/emotion-ultra-ir-lua/releases) page.
+For a GUI workflow without using the CLI, download and install **`LinknLink_PicoClaw_Studio_Win64_Setup_v1.0.0.exe`** (Windows x64) from the GitHub [Releases](https://github.com/linknlinkiot/emotion-ultra-ir-lua/releases) page.
 
 ### Key Features & Workflow
 
