@@ -432,7 +432,9 @@ esp_err_t studio_ir_transmit(const int32_t *durations, size_t duration_count,
         (void) ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
         (void) xTaskResumeAll();
         if (err == ESP_OK) {
-            LED_set(LED_RED, LED_BLINK, 120, 80, 1, true);
+            LED_set(LED_RED, LED_BLINK, 150, 100, 2, true);
+            LED_set(LED_GREEN, LED_OFF, 0, 0, 0, false);
+            LED_set(LED_BLUE, LED_OFF, 0, 0, 0, false);
         }
     }
 

@@ -11,7 +11,7 @@
 #include "studio_wifi.h"
 
 #define STUDIO_DEVTYPE 44290
-#define STUDIO_FW_VERSION 100
+#define STUDIO_FW_VERSION 101
 
 static cJSON *lua_status_to_cjson(void)
 {

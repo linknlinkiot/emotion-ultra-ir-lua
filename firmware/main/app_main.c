@@ -174,6 +174,11 @@ static void handle_lnp1_line(char *line)
 
 static void update_status_led(void)
 {
+    if (LED_GetStatus(LED_RED, NULL, NULL, NULL) == LED_BLINK) {
+        LED_set(LED_GREEN, LED_OFF, 0, 0, 0, false);
+        LED_set(LED_BLUE, LED_OFF, 0, 0, 0, false);
+        return;
+    }
     const bool rx_on = studio_ir_is_receive_enabled();
     if (rx_on) {
         LED_set(LED_BLUE, LED_OFF, 0, 0, 0, false);
@@ -188,6 +193,8 @@ static void on_ir_rx(const studio_ir_frame_t *frame, void *ctx)
 {
     (void) ctx;
     LED_set(LED_RED, LED_BLINK, 80, 80, 1, true);
+    LED_set(LED_GREEN, LED_OFF, 0, 0, 0, false);
+    LED_set(LED_BLUE, LED_OFF, 0, 0, 0, false);
     if (!s_lnp1_mode) {
         char *evt = studio_protocol_build_frame_event_json(frame);
         if (evt != NULL) {
@@ -256,6 +263,9 @@ static void led_button_task(void *arg)
     bool prev_pressed = false;
     while (true) {
         LED_Process();
+        if (LED_GetStatus(LED_RED, NULL, NULL, NULL) != LED_BLINK) {
+            update_status_led();
+        }
         const bool pressed = board_input_key_pressed(BOARD_INPUT_KEY1);
         if (pressed && !prev_pressed) {
             const bool next = !studio_ir_is_receive_enabled();
